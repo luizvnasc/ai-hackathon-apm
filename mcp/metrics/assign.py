@@ -60,10 +60,11 @@ from .config import load_dotenv, require_config
 from .dates import age_reference, parse_dt
 from .days import timezone_arg
 from .gitlab import GitLabClient, with_full_path
-from .labels import has_cancelled_label, scoped
+from .labels import BLOCKED_VALUES, has_cancelled_label, label_value, scoped
 from .net import ApiError
 from .plane import PlaneClient
 from .report import md_table
+from .settings import apply as apply_settings
 
 UA = "assign-issues-skill/1.0"
 ROLE_LEVELS = {
@@ -72,7 +73,6 @@ ROLE_LEVELS = {
 }
 WEIGHTS = {"assignee_done": 3.0, "assignee_open": 1.5, "author": 1.0, "commenter": 1.0}
 PRIORITY_BONUS = {"urgent": 20, "critical": 20, "high": 10, "medium": 5, "low": 0}
-BLOCKED = {"blocked", "on-hold", "on hold", "onhold"}
 def http(method, url, headers, body=None):
     data = json.dumps(body).encode() if body is not None else None
     h = {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": UA, **headers}
@@ -196,7 +196,7 @@ class GitLab(GitLabClient):
             updated=n.get("updatedAt"), closed=n.get("closedAt"))
 
     def blocked(self, it):
-        return (it["status"] or "").lower() in BLOCKED
+        return label_value(it["status"]) in BLOCKED_VALUES
 
     def assign(self, it, member, members, replace):
         ids = []
@@ -296,7 +296,7 @@ class Plane(PlaneClient):
         return known.get(pid) or self._label_names.get(pid)
 
     def blocked(self, it):
-        return (it["status"] or "").lower() in BLOCKED or bool(set(l.lower() for l in it["labels"]) & BLOCKED)
+        return label_value(it["status"]) in BLOCKED_VALUES or any(label_value(label) in BLOCKED_VALUES for label in it["labels"])
 
     def assign(self, it, member, members, replace):
         ids = [] if replace else list(it.get("assignee_ids") or [])
@@ -530,9 +530,10 @@ def main(argv=None):
     ap.add_argument("--format", choices=["md", "json"], default="md")
     ap.add_argument("--gitlab-url", default=os.environ.get("GITLAB_URL"))
     ap.add_argument("--plane-url", default=os.environ.get("PLANE_URL"))
-    ap.add_argument("--workspace", default=os.environ.get("PLANE_WORKSPACE"))
+    ap.add_argument("--workspace", help="Plane workspace slug (default: metrics.yml, then PLANE_WORKSPACE)")
     ap.add_argument("--rate", type=int, default=60)
     a = ap.parse_args(argv)
+    apply_settings(a, reads=("blocked", "cancelled"))
     require_config(gitlab=a.target == "gitlab", plane=a.target == "plane", gitlab_url=a.gitlab_url,
                    plane_url=a.plane_url, workspace=a.workspace, scope="read_api (api to assign)")
 

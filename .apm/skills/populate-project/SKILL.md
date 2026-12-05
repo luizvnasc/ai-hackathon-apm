@@ -1,6 +1,6 @@
 ---
 name: populate-project
-description: Populate a GitLab or Plane project with a standard label set (workflow, priority, type, area) and a Kanban board whose columns are the workflow labels. The target tool comes from the request ("populate project X in GitLab", "popule o projeto Y no Plane"). The default labels are shown to the user, who can change them before anything is written. Use when the user asks to populate, set up, bootstrap, initialize or seed labels or a Kanban board in a GitLab or Plane project, and also when they only ask to see or preview the default labels, what they become, or what would be created.
+description: Populate a GitLab or Plane project with a standard label set (workflow, priority, type, area, story points, stale) and a Kanban board whose columns are the workflow labels. The target tool comes from the request ("populate project X in GitLab", "popule o projeto Y no Plane"). The default labels are shown to the user, who can change them before anything is written. Use when the user asks to populate, set up, bootstrap, initialize or seed labels or a Kanban board in a GitLab or Plane project, and also when they only ask to see or preview the default labels, what they become, or what would be created. To choose which existing labels the metric skills read as blocked, stale or to fix, use setup-metrics instead.
 ---
 
 # Populate a GitLab or Plane project
@@ -65,10 +65,14 @@ Before writing anything, show the user the label set from `labels.default.json` 
 
 | Scope | Default values | GitLab | Plane |
 |---|---|---|---|
-| `workflow` | backlog, ready, in-progress, review, blocked, done | scoped labels + one Kanban board list per label, in this order | the **states** of the project (the Kanban columns): backlog → Backlog, ready → Todo, in-progress → In Progress, review → In Review, blocked → Blocked, done → Done |
+| `workflow` | backlog, ready, in-progress, review, blocked, to-fix, done, cancelled | scoped labels + one Kanban board list per label, in this order | the **states** of the project (the Kanban columns): backlog → Backlog, ready → Todo, in-progress → In Progress, review → In Review, blocked → Blocked, to-fix → To Fix, done → Done, cancelled → Cancelled |
 | `priority` | critical, high, medium, low | scoped labels | Plane's built-in **Priority** field (Urgent/High/Medium/Low), so no labels. Offer `--priority-labels` if the user also wants them as labels. |
 | `type` | feature, bug, chore, tech-debt, docs | scoped labels | label group `type` with child labels |
 | `area` | frontend, backend, api, database, infra | scoped labels | label group `area` with child labels |
+| `points` | 1, 2, 3, 5, 8 | scoped labels: the story points the metric skills read | none: Plane keeps points in the **Estimate** field |
+| (no scope) | stale | a plain label, to mark forgotten work | label `stale` |
+
+These are also the labels the metric skills read by default for blocked, stale, cancelled, in progress, to fix and story points, and the ones `setup-metrics` proposes, so a project populated with this set needs no other setup.
 
 Also mention what the dry run found (labels, states or a board that already exist and will be reused).
 

@@ -37,7 +37,7 @@ ASK_RULES = ("How to report this: ask the user the question above, in their lang
 ERROR_RULES = ("How to report this: show the message as it is and stop. Do not try other values or look for credentials "
                "elsewhere, and never ask for a token's value in the chat. The {skill} skill has the details.")
 
-# For the two tools that can write: the report rules, with the confirmation rule instead of "only reads"
+# For the tools that can write: the report rules, with the confirmation rule instead of "only reads"
 WRITE_RULES = {
     "assign_issues": ("How to report this: answer in the user's language and quote the numbers as printed. Scores are "
                       "relative to the team: never rank or blame people. Write only with yes: true, and only after the "
@@ -46,20 +46,26 @@ WRITE_RULES = {
     "populate_project": ("How to report this: answer in the user's language. Every call writes unless dry_run is true: "
                          "run with dry_run: true first, show the plan, and write only in a later turn, after the user "
                          "approved it. The populate-project skill has the details."),
+    "setup_metrics": ("How to report this: answer in the user's language. write without yes is a dry run: show the "
+                      "file it prints and end your turn. Write (yes: true with its confirm code) only after a later "
+                      "message of the user approved that exact content; permission given before they saw it is not an "
+                      "approval. This tool never changes labels or issues in GitLab or Plane: creating labels is "
+                      "the populate-project skill. The setup-metrics skill has the details."),
 }
 
 ASK_USER = "ASK THE USER:"  # a tool that needs an answer only the user has (the Plane workspace, a GitLab group)
 REPORT_COMMANDS = ["projects", "periods", "report"]
 COMMON = {
     "target": {"type": "string", "enum": ["gitlab", "plane"]},
-    "project": {"type": "string", "description": "GitLab group/project (or just the project) or Plane identifier"},
+    "project": {"type": "string", "description": "GitLab group/project (or just the project) or Plane identifier; "
+                "without it, the default project of metrics.yml if it has one"},
     "workspace": {"type": "string", "description": "Plane workspace slug, only one the user named in this "
-                  "conversation; without it PLANE_WORKSPACE is used"},
+                  "conversation; without it metrics.yml, then PLANE_WORKSPACE is used"},
     "timezone": {"type": "string", "description": "IANA name or +HH:MM, only when the user gives one"},
     "format": {"type": "string", "enum": ["md", "json"]},
 }
-LAST = {"type": "integer", "minimum": 1, "description": "finished periods to analyze (default 6); only when the user "
-        "gives a number"}
+LAST = {"type": "integer", "minimum": 1, "description": "finished periods to analyze (default: metrics.yml, then 6); "
+        "only when the user gives a number"}
 UNIT = {"type": "string", "enum": ["auto", "points", "count"]}
 PERIODS = {"type": "array", "items": {"type": "string"}, "description": "only these milestones/cycles"}
 GRACE_DAYS = {"type": "integer", "minimum": 0, "description": "days after the start day that still count, only when "
@@ -67,6 +73,10 @@ GRACE_DAYS = {"type": "integer", "minimum": 0, "description": "days after the st
 ONE_PERIOD = {"type": "string", "description": "milestone title (GitLab) or cycle name (Plane)"}
 WHOLE_PROJECT = {"type": "boolean", "description": "the whole project instead of one milestone/cycle"}
 STALE_DAYS = {"type": "number", "minimum": 0}
+WORDS = {"type": "array", "items": {"type": "string"}, "description": "write: the labels or states (whole names or "
+         "values) for this rule; replaces the list in use"}
+RESETTABLE = [f"labels.{name}" for name in ("blocked", "stale", "cancelled", "started", "to_fix")] + \
+    ["points", "workspace", "stale_days", "last", "grace_days", "unit"]
 
 # "commands" are the first argument of the module's command line; None for a module without one. "key" is written only in the
 # skill's SKILL.md: a call must pass it as skill_read, so the agent reads the skill before using the tool.
@@ -116,6 +126,26 @@ TOOLS = {
                     "limit": {"type": "integer", "minimum": 1}, "replace": {"type": "boolean"},
                     "dry_run": {"type": "boolean"}, "no_comments": {"type": "boolean"},
                     "yes": {"type": "boolean", "description": "write the change; only after the user confirmed it"}},
+    },
+    "setup_metrics": {
+        "skill": "setup-metrics", "key": "30728f", "module": "setup", "commands": ["projects", "show", "scan", "write"],
+        "summary": ("The team's rules for the other tools (which labels or states mean blocked, stale, cancelled, "
+                    "started, to fix; point scopes; default numbers), kept in metrics.yml in the project folder. "
+                    "write only writes that file, and only with yes after the user's confirmation."),
+        "options": {"section": {"type": "string", "enum": ["project", "defaults"],
+                                "description": "write: the project's own rules (default) or every project's"},
+                    "blocked": WORDS, "stale": WORDS, "cancelled": WORDS, "started": WORDS, "to_fix": WORDS,
+                    "points": {"type": "array", "items": {"type": "string"},
+                               "description": "GitLab label scopes holding story points, e.g. points for points::3"},
+                    "stale_days": STALE_DAYS, "last": LAST, "grace_days": GRACE_DAYS, "unit": UNIT,
+                    "use_defaults": {"type": "boolean", "description": "write: the label rules not given take the "
+                                     "setup default, the labels populate-project creates"},
+                    "save_workspace": {"type": "boolean", "description": "keep the workspace in the file"},
+                    "default_project": {"type": "boolean", "description": "use this project when a call names none"},
+                    "reset": {"type": "array", "items": {"type": "string", "enum": list(RESETTABLE)},
+                              "description": "rules that go back to the default"},
+                    "yes": {"type": "boolean", "description": "write the file; only after the user confirmed it"},
+                    "confirm": {"type": "string", "description": "the confirm code of the dry run the user approved"}},
     },
     "populate_project": {
         "skill": "populate-project", "key": "9a261d", "module": "populate", "commands": None,

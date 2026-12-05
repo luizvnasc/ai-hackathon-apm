@@ -42,16 +42,17 @@ from .config import load_dotenv, require_config
 from .dates import day_of, parse_dt, start_of_day
 from .days import timezone_arg
 from .gitlab import GitLabClient, with_full_path
-from .labels import has_cancelled_label
+from .labels import DEFAULT_WORDS, has_cancelled_label
 from .net import ApiError
 from .plane import MAX_ATTEMPTS, PlaneClient, retry_delay
 from .report import md_table
+from .settings import apply as apply_settings
 from .stats import slope
 
 UA = "delivery-quality-skill/1.0"
 GOOD, ATTENTION = 0.9, 0.75
 TREND_STEP = 0.05  # quality points per period that make a trend
-DEFAULT_FIX_NAMES = ("to fix",)
+DEFAULT_FIX_NAMES = DEFAULT_WORDS["to_fix"]
 FLOW_SCOPES = ("workflow", "status", "state")
 MAX_LISTED = 50  # issues per period in markdown; the JSON has them all
 
@@ -479,16 +480,16 @@ def parse_args(argv):
     ap.add_argument("command", choices=["projects", "periods", "report"])
     ap.add_argument("--target", required=True, choices=["gitlab", "plane"])
     ap.add_argument("--project")
-    ap.add_argument("--last", type=positive, default=6, help="finished periods to analyze (default 6)")
+    ap.add_argument("--last", type=positive, help="finished periods to analyze (default: metrics.yml, then 6)")
     ap.add_argument("--period", action="append", help="analyze this milestone/cycle (repeatable)")
-    ap.add_argument("--fix-names", type=fix_names_arg, default=list(DEFAULT_FIX_NAMES),
-                    help='names of the "to fix" state or label, comma separated (default "to fix")')
+    ap.add_argument("--fix-names", type=fix_names_arg,
+                    help='names of the "to fix" state or label, comma separated (default: metrics.yml, then "to fix")')
     ap.add_argument("--timezone", type=timezone_arg, help="IANA name or +HH:MM: where a day begins and ends")
     ap.add_argument("--today", type=date_arg)
     ap.add_argument("--format", choices=["md", "json"], default="md")
     ap.add_argument("--gitlab-url", default=os.environ.get("GITLAB_URL"))
     ap.add_argument("--plane-url", default=os.environ.get("PLANE_URL"))
-    ap.add_argument("--workspace", default=os.environ.get("PLANE_WORKSPACE"))
+    ap.add_argument("--workspace", help="Plane workspace slug (default: metrics.yml, then PLANE_WORKSPACE)")
     ap.add_argument("--rate", type=positive, default=60)
     return ap.parse_args(argv)
 
@@ -524,6 +525,7 @@ def report(a, src):
 def main(argv=None):
     load_dotenv()
     a = parse_args(argv)
+    apply_settings(a, reads=("cancelled",), last=6, fix_names=list(DEFAULT_FIX_NAMES))
     require_config(gitlab=a.target == "gitlab", plane=a.target == "plane", gitlab_url=a.gitlab_url,
                    plane_url=a.plane_url, workspace=a.workspace)
     if a.command != "projects" and not a.project:

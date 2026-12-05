@@ -47,41 +47,18 @@ import urllib.request
 
 from .config import load_dotenv, require_config
 from .gitlab import GitLabClient
+from .label_set import STATE_SYNONYMS, WORKFLOW_SCOPES, plane_state_for, slug, split_scope
+from .labels import DEFAULT_POINT_SCOPES
 from .net import ApiError
 from .plane import PlaneClient
+from .settings import apply as apply_settings
 
 UA = "populate-project-skill"
 ERROR_CHARS = 500  # of an API answer shown to the user
-WORKFLOW_SCOPES = {"workflow", "status", "state", "stage"}
 PRIORITY_SCOPES = {"priority", "prio"}
-# normalized workflow value -> (Plane state name, Plane state group).
-STATE_SYNONYMS = {
-    "backlog": ("Backlog", "backlog"), "icebox": ("Backlog", "backlog"), "triage": ("Backlog", "backlog"),
-    "todo": ("Todo", "unstarted"), "to-do": ("Todo", "unstarted"), "ready": ("Todo", "unstarted"),
-    "open": ("Todo", "unstarted"), "selected": ("Todo", "unstarted"),
-    "in-progress": ("In Progress", "started"), "doing": ("In Progress", "started"),
-    "wip": ("In Progress", "started"), "started": ("In Progress", "started"), "development": ("In Progress", "started"),
-    "review": ("In Review", "started"), "in-review": ("In Review", "started"), "code-review": ("In Review", "started"),
-    "qa": ("In Review", "started"), "testing": ("In Review", "started"),
-    "blocked": ("Blocked", "started"), "on-hold": ("Blocked", "started"),
-    "done": ("Done", "completed"), "closed": ("Done", "completed"), "resolved": ("Done", "completed"),
-    "canceled": ("Cancelled", "cancelled"), "cancelled": ("Cancelled", "cancelled"),
-    "wontfix": ("Cancelled", "cancelled"), "won't-fix": ("Cancelled", "cancelled"), "duplicate": ("Cancelled", "cancelled"),
-}
 GROUP_COLORS = {"backlog": "#A3A3A3", "unstarted": "#3A3A3A", "started": "#F59E0B",
                 "completed": "#16A34A", "cancelled": "#EF4444"}
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
-
-
-def slug(value):
-    return re.sub(r"[\s_]+", "-", str(value).strip().lower())
-
-
-def split_scope(name):
-    if "::" in name:
-        scope, value = name.rsplit("::", 1)
-        return scope.strip(), value.strip()
-    return None, name.strip()
 
 
 def load_labels(path):
@@ -263,13 +240,6 @@ def default_identifier(name):
     return ident.upper()[:5] or "PRJ"
 
 
-def plane_state_for(value):
-    v = slug(value)
-    if v in STATE_SYNONYMS:
-        return STATE_SYNONYMS[v]
-    return (value.replace("-", " ").strip().title(), "started")
-
-
 def populate_plane(args, labels, plan):
     key = os.environ.get("PLANE_API_KEY")
     if not key:
@@ -350,6 +320,11 @@ def populate_plane(args, labels, plan):
         plan.note("priority labels map to Plane's built-in Priority field (Urgent/High/Medium/Low); "
                   "no labels created for them")
         rest = [l for l in rest if not is_priority(l)]
+    point_labels = [l for l in rest if (l["scope"] or "").lower() in DEFAULT_POINT_SCOPES]
+    if point_labels:
+        plan.note("Plane keeps story points in the Estimate field: no labels created for "
+                  + ", ".join(l["name"] for l in point_labels))
+        rest = [l for l in rest if l not in point_labels]
 
     # -- labels: scope -> parent label, value -> child label
     print("Labels:")
@@ -405,7 +380,7 @@ def main(argv=None):
                     help="GitLab base URL (or GITLAB_URL)")
     ap.add_argument("--board-name", default="Kanban", help="GitLab board name (default Kanban)")
     ap.add_argument("--plane-url", default=os.environ.get("PLANE_URL"), help="Plane base URL (or PLANE_URL)")
-    ap.add_argument("--workspace", default=os.environ.get("PLANE_WORKSPACE"), help="Plane workspace slug (or PLANE_WORKSPACE)")
+    ap.add_argument("--workspace", help="Plane workspace slug (default: metrics.yml, then PLANE_WORKSPACE)")
     ap.add_argument("--create-project", action="store_true", help="Plane: create the project when it does not exist")
     ap.add_argument("--identifier", help="Plane: identifier for a created project (default: derived from the name)")
     ap.add_argument("--priority-labels", action="store_true",
@@ -414,6 +389,7 @@ def main(argv=None):
     ap.add_argument("--dry-run", action="store_true", help="read the target, print the plan, write nothing")
     ap.add_argument("--report", help="write a JSON summary to this file")
     args = ap.parse_args(argv)
+    apply_settings(args)
     require_config(gitlab=args.target == "gitlab", plane=args.target == "plane", gitlab_url=args.gitlab_url,
                    plane_url=args.plane_url, workspace=args.workspace, scope="api")
 

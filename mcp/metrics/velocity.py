@@ -51,6 +51,7 @@ from .labels import has_cancelled_label, label_points
 from .net import ApiError
 from .plane import PlaneClient, estimate, full_label_names
 from .report import md_table
+from .settings import apply as apply_settings
 from .stats import slope
 
 UA = "team-velocity-skill/1.0"
@@ -313,8 +314,8 @@ def main(argv=None):
     ap.add_argument("command", choices=["projects", "periods", "report"])
     ap.add_argument("--target", required=True, choices=["gitlab", "plane"])
     ap.add_argument("--project")
-    ap.add_argument("--last", type=int, default=6, help="finished periods to analyze (default 6)")
-    ap.add_argument("--unit", choices=["auto", "points", "count"], default="auto")
+    ap.add_argument("--last", type=int, help="finished periods to analyze (default: metrics.yml, then 6)")
+    ap.add_argument("--unit", choices=["auto", "points", "count"], help="default: metrics.yml, then auto")
     ap.add_argument("--by", choices=["period", "week"], default="period")
     ap.add_argument("--weeks", type=int, default=8, help="--by week: full weeks to analyze (default 8)")
     ap.add_argument("--timezone", type=timezone_arg, help="IANA name or +HH:MM: where a day begins and ends")
@@ -322,9 +323,10 @@ def main(argv=None):
     ap.add_argument("--format", choices=["md", "json"], default="md")
     ap.add_argument("--gitlab-url", default=os.environ.get("GITLAB_URL"))
     ap.add_argument("--plane-url", default=os.environ.get("PLANE_URL"))
-    ap.add_argument("--workspace", default=os.environ.get("PLANE_WORKSPACE"))
+    ap.add_argument("--workspace", help="Plane workspace slug (default: metrics.yml, then PLANE_WORKSPACE)")
     ap.add_argument("--rate", type=int, default=60)
     a = ap.parse_args(argv)
+    apply_settings(a, reads=("cancelled", "points"), last=6, unit="auto")
     require_config(gitlab=a.target == "gitlab", plane=a.target == "plane", gitlab_url=a.gitlab_url,
                    plane_url=a.plane_url, workspace=a.workspace, scope="read_api")
 

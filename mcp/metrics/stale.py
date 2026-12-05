@@ -34,14 +34,13 @@ from .config import load_dotenv, require_config
 from .dates import age_reference, parse_dt, start_of_day, to_date
 from .days import timezone_arg
 from .gitlab import GitLabClient, with_full_path
-from .labels import BLOCKED_VALUES, STALE_VALUES, label_points, label_value, scoped
+from .labels import BLOCKED_VALUES, STALE_VALUES, STARTED_VALUES, label_points, label_value, scoped
 from .net import ApiError
 from .plane import PlaneClient, full_label_names
 from .report import md_table
+from .settings import apply as apply_settings
 
 UA = "stale-issues-skill/1.0"
-STARTED_VALUES = {"in-progress", "in progress", "doing", "wip", "review", "in review", "in-review", "code review",
-                  "testing", "qa", "em andamento", "em revisão", "em revisao"}
 KIND_ORDER = ["stalled", "blocked", "not started", "marked stale"]
 
 
@@ -307,15 +306,17 @@ def main(argv=None):
     scope = ap.add_mutually_exclusive_group()
     scope.add_argument("--period", help="milestone title (GitLab) or cycle name/id (Plane)")
     scope.add_argument("--all", action="store_true", help="the whole project")
-    ap.add_argument("--stale-days", type=float, default=14, help="idle days after which an issue is stale (default 14)")
+    ap.add_argument("--stale-days", type=float,
+                    help="idle days after which an issue is stale (default: metrics.yml, then 14)")
     ap.add_argument("--timezone", type=timezone_arg, help="IANA name or +HH:MM: where a day begins and ends")
     ap.add_argument("--today")
     ap.add_argument("--format", choices=["md", "json"], default="md")
     ap.add_argument("--gitlab-url", default=os.environ.get("GITLAB_URL"))
     ap.add_argument("--plane-url", default=os.environ.get("PLANE_URL"))
-    ap.add_argument("--workspace", default=os.environ.get("PLANE_WORKSPACE"))
+    ap.add_argument("--workspace", help="Plane workspace slug (default: metrics.yml, then PLANE_WORKSPACE)")
     ap.add_argument("--rate", type=int, default=60)
     a = ap.parse_args(argv)
+    apply_settings(a, reads=("blocked", "stale", "started", "points"), stale_days=14)
     require_config(gitlab=a.target == "gitlab", plane=a.target == "plane", gitlab_url=a.gitlab_url,
                    plane_url=a.plane_url, workspace=a.workspace)
 
