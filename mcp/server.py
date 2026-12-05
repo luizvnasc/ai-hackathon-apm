@@ -71,13 +71,16 @@ PERIODS = {"type": "array", "items": {"type": "string"}, "description": "only th
 GRACE_DAYS = {"type": "integer", "minimum": 0, "description": "days after the start day that still count, only when "
               "the user says the team plans late"}
 ONE_PERIOD = {"type": "string", "description": "milestone title (GitLab) or cycle name (Plane)"}
-WHOLE_PROJECT = {"type": "boolean", "description": "the whole project instead of one milestone/cycle"}
+CHART_PERIOD = {"type": "string", "description": "milestone title (GitLab) or cycle name (Plane); without it, the "
+                "one running today"}
+WHOLE_PROJECT ={"type": "boolean", "description": "the whole project instead of one milestone/cycle"}
 STALE_DAYS = {"type": "number", "minimum": 0}
 WORDS = {"type": "array", "items": {"type": "string"}, "description": "write: the labels or states (whole names or "
          "values) for this rule; replaces the list in use"}
 RESETTABLE = [f"labels.{name}" for name in ("blocked", "stale", "cancelled", "started", "to_fix")] + \
     ["points", "workspace", "stale_days", "last", "grace_days", "unit"]
 
+# "fixed" arguments are added to every call of the tool, so two tools can share a module.
 # "commands" are the first argument of the module's command line; None for a module without one. "key" is written only in the
 # skill's SKILL.md: a call must pass it as skill_read, so the agent reads the skill before using the tool.
 TOOLS = {
@@ -103,6 +106,18 @@ TOOLS = {
         "options": {"last": LAST, "period": PERIODS,
                     "fix_names": {"type": "string", "description": "the team's names for the to fix step, comma "
                                   "separated; replaces the default, only when the user names it"}},
+    },
+    "sprint_burndown": {
+        "skill": "sprint-burndown", "key": "048146", "module": "burn", "commands": REPORT_COMMANDS,
+        "fixed": ["--chart=down"],
+        "summary": "Burndown of one GitLab milestone or Plane cycle: remaining work per day against the ideal.",
+        "options": {"period": CHART_PERIOD, "unit": UNIT, "grace_days": GRACE_DAYS},
+    },
+    "sprint_burnup": {
+        "skill": "sprint-burnup", "key": "a7e45a", "module": "burn", "commands": REPORT_COMMANDS,
+        "fixed": ["--chart=up"],
+        "summary": "Burnup of one GitLab milestone or Plane cycle: done work and scope per day.",
+        "options": {"period": CHART_PERIOD, "unit": UNIT, "grace_days": GRACE_DAYS},
     },
     "stale_issues": {
         "skill": "stale-issues", "key": "618fef", "module": "stale", "commands": REPORT_COMMANDS,
@@ -196,6 +211,7 @@ def cli_argv(name, arguments):
     argv.append(f"--target={arguments['target']}")
     for option in sorted(options):
         argv += option_flags(option, arguments.get(option))
+    argv += tool.get("fixed", [])
     if name == "populate_project" and not arguments.get("labels"):
         argv.append(f"--labels={default_labels()}")
     return argv
