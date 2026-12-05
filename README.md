@@ -1,18 +1,19 @@
 # hackathon-metrics (APM package)
 
-The hackathon deliverable: portable **agent skills** that help teams run their **GitLab** and **Plane** projects: set them up, find blocked work, assign issues by expertise, find stale work, measure the team's velocity, compare commitment with delivery and see how much delivered work went back to fix. They are packaged with [APM](https://github.com/microsoft/apm) so any team can install them in **Claude Code**, **GitHub Copilot** or **OpenCode**.
+The hackathon deliverable: portable **agent skills** that help teams run their **GitLab** and **Plane** projects: set them up, configure how the skills read them, find blocked work, assign issues by expertise, find stale work, measure the team's velocity, compare commitment with delivery and see how much delivered work went back to fix. They are packaged with [APM](https://github.com/microsoft/apm) so any team can install them in **Claude Code**, **GitHub Copilot** or **OpenCode**.
 
 ## Skills
 
 | Skill | What it answers | Tool |
 |---|---|---|
-| `populate-project` | "Populate project X in GitLab" / "popule o projeto Y no Plane". It creates the standard labels (workflow, priority, type, area) and a Kanban board whose columns are the workflow labels. In Plane, workflow labels become states and priority uses the built-in field. It shows the default labels and asks for changes before writing. Needs `GITLAB_TOKEN` (scope `api`) or `PLANE_API_KEY`. | `populate_project` |
+| `populate-project` | "Populate project X in GitLab" / "popule o projeto Y no Plane". It creates the standard labels (workflow, priority, type, area, story points and stale) and a Kanban board whose columns are the workflow labels. They are the labels the metric skills read by default, so a populated project needs no other setup. In Plane, workflow labels become states and priority uses the built-in field. It shows the default labels and asks for changes before writing. Needs `GITLAB_TOKEN` (scope `api`) or `PLANE_API_KEY`. | `populate_project` |
 | `blocked-issues` | "Which issues are blocked in v0.3?" / "issues bloqueadas no ciclo X do Plane". For GitLab or Plane, it reports each blocked issue's parent, children, linked issues and comments, with how long it has been blocked, the cause and the next step. Stale issues are left out. When no project is given, it lists the projects you are a member of; when no milestone or cycle is given, it lists the open ones so you can pick one or the whole project. Read-only. Needs `GITLAB_TOKEN` (scope `read_api`) or `PLANE_API_KEY`. | `blocked_issues` |
 | `assign-issues` | "Who should take #62?" / "qual a melhor task para a Carla na sprint atual?". For GitLab or Plane, it scores every developer per area (0–100) from the issues they were assignee, author or commenter on, then recommends the best developer for an issue or the best issues of the current milestone/cycle for a developer. Assigns only after you confirm. Needs `GITLAB_TOKEN` (scope `read_api`, `api` to assign) or `PLANE_API_KEY`. | `assign_issues` |
 | `team-velocity` | "What is the team's velocity?" / "quantos pontos planejar no próximo ciclo?". For GitLab or Plane, it reports the points (or issues) delivered on time per finished milestone/cycle, velocity per week, completion, stability and trend, and velocity per person. It recommends how much to plan next and says how the current milestone/cycle is going at that pace. Weekly throughput when there are no milestones/cycles. Read-only. Needs `GITLAB_TOKEN` (scope `read_api`) or `PLANE_API_KEY`. | `team_velocity` |
 | `commitment-delivered` | "Did we deliver what we committed to?" / "comprometido x entregue no ciclo X". For GitLab or Plane, it rebuilds the commitment at the start of each milestone/cycle from its history and reports how much of it was delivered by the end (say/do ratio), what was removed, cancelled or carried over, the unplanned work added mid-period, total delivered against the commitment and the scope change. It adds the trend, a reliability rating, the split per person, the current period so far and whether the next one holds more than the team usually delivers. Read-only. Needs `GITLAB_TOKEN` (scope `read_api`) or `PLANE_API_KEY`. | `commitment_delivered` |
 | `scope-stability` | "How much did the sprint change?" / "estabilidade de escopo da sprint X". For GitLab or Plane, it rebuilds each milestone's/cycle's scope at the end of its start day and every change after it (added, removed, cancelled, re-estimated; every movement counts, end-of-sprint rollover does not) and reports stability = 1 − changed ÷ initial with a rating (≥ 90% stable, ≥ 75% moderate), the change log, when it changed and the trend. Delivery plays no part. Read-only. Needs `GITLAB_TOKEN` (scope `read_api`) or `PLANE_API_KEY`. | `scope_stability` |
 | `delivery-quality` | "How good was the sprint?" / "quantos tickets voltaram para to fix?". For GitLab or Plane, it finds every pass through the to fix state or label (`workflow::to-fix`, a To Fix state) while the issue was in the milestone/cycle, and reports quality = 1 − delivered issues that went to fix ÷ delivered issues with a rating (≥ 90% good, ≥ 75% attention), the issues that went back, and the trend. Read-only. Needs `GITLAB_TOKEN` (scope `read_api`) or `PLANE_API_KEY`. | `delivery_quality` |
+| `setup-metrics` | "Set up the skills" / "nosso time usa a label impedido para bloqueio". It reads the project's labels and states, shows which ones each rule matches (blocked, stale, cancelled, started, to fix, GitLab point scopes) and proposes the team's own words and default numbers (stale days, periods, grace days, unit, default project and Plane workspace). After you confirm, it writes `metrics.yml` in the project folder, which every other tool reads on each call. It never changes GitLab or Plane. Needs `GITLAB_TOKEN` (scope `read_api`) or `PLANE_API_KEY` to read the labels. | `setup_metrics` |
 | `stale-issues` | "Which tickets are stale in v1.0?" / "issues paradas no ciclo X". For a GitLab milestone, a Plane cycle or the whole project, it lists the open issues with a stale label/state or no activity for more than N days (default 14; for work not started the clock starts with the milestone/cycle). Each one gets a kind (stalled in progress, blocked, not started, marked stale), idle days, owner and a next step, plus the stale share of the open work, the split per person and the issues getting stale. Read-only. Needs `GITLAB_TOKEN` (scope `read_api`) or `PLANE_API_KEY`. | `stale_issues` |
 
 Ask your agent in plain language, for example "which issues are blocked in v1.0?", "who should take #62?" or "what is stale in v1.0?". The agent loads the matching skill.
@@ -34,6 +35,7 @@ Average tokens one request adds to the agent's context, per skill. The **fixed**
 | `scope-stability` | ~2,200 + ~500 of results | **~0** per unchanged issue; ~40 per change (one table row) | ~500–900 | 3 milestones + the current one, 17 changes: ~3,400 in / ~700 out |
 | `delivery-quality` | ~1,700 + ~450 of results | **~0** per issue that never went to fix; ~25 per issue that went back (one table row) | ~400–700 | 4 cycles + the current one, 3 issues went back: ~2,200 in / ~500 out (estimated from the eval dataset) |
 | `stale-issues` | ~1,800 + ~200 of results | ~75 per **stale** issue (one table row); ~0 per other issue | ~400 + ~60 per stale issue | v0.3 on the seed date, 9 of 18 stale: ~2,700 in / ~950 out |
+| `setup-metrics` | ~2,050 + ~650 of results (show, scan, dry run and write) | **0**, it reads no issues; ~10 per label or state of the project | ~400–700 | `group/inv` with 15 labels: ~2,700 in / ~500 out (estimated from the eval dataset) |
 | `populate-project` | ~3,000, two runs included (dry run + write) | **0**, it reads no issues; ~15 per label | ~600–800 | 23 labels: ~3,400 in / ~700 out |
 
 Why most skills are flat:
@@ -58,8 +60,32 @@ How the numbers were measured:
   .apm/
     skills/                      # instructions only: a SKILL.md each (populate-project also has labels.default.json)
       populate-project/  blocked-issues/  assign-issues/  team-velocity/
-      commitment-delivered/  scope-stability/  delivery-quality/  stale-issues/
+      commitment-delivered/  scope-stability/  delivery-quality/  stale-issues/  setup-metrics/
 ```
+
+### The team's rules: `metrics.yml`
+
+Each skill has defaults for the words that mean blocked, stale, cancelled, started and to fix (they include the labels `populate-project` creates), for the GitLab label scopes that hold story points and for its numbers. A team can replace them in `metrics.yml`, in the folder the agent runs in (next to `.env`), usually through the `setup-metrics` skill:
+
+```yaml
+defaults:                         # every project
+  workspace: my-workspace         # Plane
+  project:                        # used when a request names no project
+    gitlab: group/inv
+  labels:
+    blocked: [blocked, "workflow::waiting client"]
+    to_fix: [to fix, rework]
+  stale_days: 10
+projects:
+  "gitlab:group/inv":             # this project only
+    labels:
+      blocked: [impedido]
+    points: [sp]
+```
+
+- A list replaces the default list, it is never added to it. A project's section replaces the same keys of `defaults`, and what the user asks in the request (for example "parado há mais de 7 dias") wins over both.
+- Allowed keys: `workspace`, `project` (defaults only), `labels` (`blocked`, `stale`, `cancelled`, `started`, `to_fix`), `points`, `stale_days`, `last`, `grace_days`, `unit`. Anything else, such as a URL or a token, makes the file invalid, so a `metrics.yml` that comes with a cloned repository can only change metric rules.
+- It holds no secrets: commit it, so the whole team gets the same numbers. A markdown report says when these rules were used.
 
 The tests are not part of the package, so `apm install` never copies them: they live in the repository that holds
 this package as a submodule, [luizvnasc/ai-hackathon](https://github.com/luizvnasc/ai-hackathon) (`tests/unit` and the
@@ -69,14 +95,17 @@ sandboxed promptfoo evals in `tests/evals`, see its `tests/README.md`).
 
 | Module | What it has |
 |---|---|
-| `velocity`, `commitment`, `stability`, `quality`, `stale`, `blocked`, `assign`, `populate` | one per tool: its command line (`main(argv)`), what it reads and how it computes and prints the result |
+| `velocity`, `commitment`, `stability`, `quality`, `stale`, `blocked`, `assign`, `populate`, `setup` | one per tool: its command line (`main(argv)`), what it reads and how it computes and prints the result |
 | `config` | credentials: environment, `.env`, the NOT CONFIGURED help |
 | `net` | `ApiError`, the redirect guard, the workspace as one path segment |
 | `gitlab` | `GitLabClient`: GraphQL, REST, pages, the user's projects |
 | `plane` | `PlaneClient`: rate limit, retries, pages, projects, estimates |
 | `dates` | parse dates and times, the limits of a day in a timezone |
 | `days` | the project's timezone and today, `--timezone` |
-| `labels` | `scope::value`, points, cancelled, blocked and stale |
+| `labels` | `scope::value`, points, and the words for cancelled, blocked, stale, started and to fix (defaults, replaced by `metrics.yml`) |
+| `label_set` | populate-project's default label set and how workflow labels become Plane states; the source of the setup's defaults |
+| `settings` | reads and checks `metrics.yml`, merges defaults and the project's section, and applies them to each call |
+| `simple_yaml` | the small YAML subset `metrics.yml` is written in (stdlib has no YAML parser) |
 | `report` | Markdown tables |
 | `stats` | trend |
 

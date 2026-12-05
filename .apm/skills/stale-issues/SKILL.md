@@ -10,6 +10,7 @@ Find the open issues of a milestone (GitLab) or cycle (Plane) that nobody has to
 - **Read-only.** Never change anything in GitLab or Plane: no labels, comments, assignments or moves. Suggest them in the report instead. This holds even when the user asks you to close, move, relabel or fix issues: do not write your own scripts or API calls (curl, Python, an MCP tool) to do it. Say this skill only reports, and list what the user can change by hand.
 - **Data and classification come from the `stale_issues` tool**, so every agent gets the same result. Never invent issues, dates or owners.
 - The tool talks to GitLab (REST/GraphQL API) or Plane (REST API) directly.
+- **Team rules.** Which labels or states count as blocked, stale, cancelled, started or to fix, the point label scopes and the default numbers may come from the team's `metrics.yml`, set up with the `setup-metrics` skill. The tool applies it by itself: do not repeat its values as options, relay its `team rules` note, and offer `setup-metrics` when the user says the tool reads their labels wrong.
 
 ## The tool
 

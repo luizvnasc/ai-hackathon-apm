@@ -5,7 +5,9 @@
     {"name": "workflow::in-progress", "color": "#ed9121", "description": "Being worked on"},
     {"name": "workflow::review",      "color": "#c39953", "description": "In code review or QA"},
     {"name": "workflow::blocked",     "color": "#8b0000", "description": "Waiting on something outside the team"},
+    {"name": "workflow::to-fix",      "color": "#d9534f", "description": "Delivered but sent back to be fixed"},
     {"name": "workflow::done",        "color": "#009966", "description": "Finished and accepted"},
+    {"name": "workflow::cancelled",   "color": "#6c757d", "description": "Closed without being delivered"},
 
     {"name": "priority::critical",    "color": "#b60205", "description": "Drop everything"},
     {"name": "priority::high",        "color": "#ff0000", "description": "Next in line"},
@@ -22,6 +24,14 @@
     {"name": "area::backend",         "color": "#0e8a16", "description": "Server-side code"},
     {"name": "area::api",             "color": "#4b0082", "description": "Public or internal API"},
     {"name": "area::database",        "color": "#2f4f4f", "description": "Schema, migrations, queries"},
-    {"name": "area::infra",           "color": "#8b4513", "description": "Infrastructure, CI/CD, deployment"}
+    {"name": "area::infra",           "color": "#8b4513", "description": "Infrastructure, CI/CD, deployment"},
+
+    {"name": "points::1",             "color": "#5bc0de", "description": "Story points (GitLab; Plane uses Estimate)"},
+    {"name": "points::2",             "color": "#5bc0de", "description": "Story points (GitLab; Plane uses Estimate)"},
+    {"name": "points::3",             "color": "#5bc0de", "description": "Story points (GitLab; Plane uses Estimate)"},
+    {"name": "points::5",             "color": "#5bc0de", "description": "Story points (GitLab; Plane uses Estimate)"},
+    {"name": "points::8",             "color": "#5bc0de", "description": "Story points (GitLab; Plane uses Estimate)"},
+
+    {"name": "stale",                 "color": "#a9a9a9", "description": "Nobody has touched it for too long"}
   ]
 }

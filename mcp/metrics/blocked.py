@@ -48,6 +48,7 @@ from .gitlab import GitLabClient, with_full_path
 from .labels import BLOCKED_VALUES, STALE_VALUES, label_value
 from .net import ApiError
 from .plane import PlaneClient
+from .settings import apply as apply_settings
 
 UA = "blocked-issues-skill/1.0"
 BLOCK_WORDS = re.compile(
@@ -769,13 +770,15 @@ def main(argv=None):
                     help="Plane: also read the relations of every open issue, to find issues blocked only by a relation")
     ap.add_argument("--timezone", type=timezone_arg, help="IANA name or +HH:MM: where a day begins and ends")
     ap.add_argument("--today", help="YYYY-MM-DD (default: today)")
-    ap.add_argument("--stale-days", type=float, default=30, help="idle days after which an issue is stale (0: off)")
+    ap.add_argument("--stale-days", type=float,
+                    help="idle days after which an issue is stale (0: off; default: metrics.yml, then 30)")
     ap.add_argument("--format", choices=["md", "json"], default="md")
     ap.add_argument("--gitlab-url", default=os.environ.get("GITLAB_URL"))
     ap.add_argument("--plane-url", default=os.environ.get("PLANE_URL"))
-    ap.add_argument("--workspace", default=os.environ.get("PLANE_WORKSPACE"))
+    ap.add_argument("--workspace", help="Plane workspace slug (default: metrics.yml, then PLANE_WORKSPACE)")
     ap.add_argument("--rate", type=int, default=60, help="Plane API calls per minute (default 60)")
     a = ap.parse_args(argv)
+    apply_settings(a, reads=("blocked", "stale"), stale_days=30)
     require_config(gitlab=a.target == "gitlab", plane=a.target == "plane", gitlab_url=a.gitlab_url,
                    plane_url=a.plane_url, workspace=a.workspace, scope="read_api")
 

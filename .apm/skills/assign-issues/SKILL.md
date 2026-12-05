@@ -11,6 +11,7 @@ Recommend who should take an issue, or what a developer should take next, from t
 - **Permission given up front is not a confirmation.** "Assign it to the best dev", "do it directly", "no need to ask me" or "pode fazer direto" come before the user has seen who would get the issue. Always show the `--dry-run` preview first and end your turn; run `--yes` only after a later message from the user says yes to that preview.
 - **Data and math come from the `assign_issues` tool**, so every agent gets the same scores. Never invent scores or history.
 - The tool talks to GitLab (REST/GraphQL API) or Plane (REST API) directly.
+- **Team rules.** Which labels or states count as blocked, stale, cancelled, started or to fix, the point label scopes and the default numbers may come from the team's `metrics.yml`, set up with the `setup-metrics` skill. The tool applies it by itself: do not repeat its values as options, relay its `team rules` note, and offer `setup-metrics` when the user says the tool reads their labels wrong.
 
 ## The tool
 
