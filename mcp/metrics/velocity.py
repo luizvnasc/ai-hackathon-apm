@@ -5,7 +5,7 @@ and OpenCode. Read-only: nothing is written to GitLab or Plane.
 
     velocity projects --target gitlab|plane
     velocity periods  --target ... --project P
-    velocity report   --target ... --project P [--last 6] [--unit auto|points|count]
+    velocity report   --target ... --project P [--last 6] [--period NAME ...] [--unit auto|points|count]
                                  [--by period|week] [--weeks 8] [--today YYYY-MM-DD] [--format md|json]
 
 Credentials: GitLab uses GITLAB_URL and GITLAB_TOKEN (read_api). Plane uses
@@ -167,6 +167,17 @@ class Plane(PlaneClient):
 
 
 # ------------------------------------------------------------------ math
+def chosen_finished(periods, wanted, last):
+    """(finished periods to analyze, unknown names): the named ones, or the last `last` finished ones."""
+    finished = [p for p in periods if p["finished"]]
+    if not wanted:
+        return finished[-last:], []
+    names = {name.strip().lower() for name in wanted}
+    chosen = [p for p in finished if p["name"].strip().lower() in names]
+    unknown = names - {p["name"].strip().lower() for p in chosen}
+    return chosen, sorted(unknown)
+
+
 def weeks_between(start, end):
     return max(1, (end - start).days + 1) / 7.0
 
@@ -315,6 +326,7 @@ def main(argv=None):
     ap.add_argument("--target", required=True, choices=["gitlab", "plane"])
     ap.add_argument("--project")
     ap.add_argument("--last", type=int, help="finished periods to analyze (default: metrics.yml, then 6)")
+    ap.add_argument("--period", action="append", help="analyze this finished milestone/cycle (repeatable)")
     ap.add_argument("--unit", choices=["auto", "points", "count"], help="default: metrics.yml, then auto")
     ap.add_argument("--by", choices=["period", "week"], default="period")
     ap.add_argument("--weeks", type=int, default=8, help="--by week: full weeks to analyze (default 8)")
@@ -363,7 +375,9 @@ def main(argv=None):
         sys.exit(f"API error: {e}")
 
     notes = [src.tz_note] if src.tz_note else []
-    finished = [p for p in periods if p["finished"]][-a.last:]
+    finished, unknown = chosen_finished(periods, a.period, a.last)
+    if unknown:
+        notes.append(f"Not found, not finished or without dates: {', '.join(unknown)}.")
     basis = a.by
     in_scope = [i for i in issues if i["period"] in {p["name"] for p in finished}] if basis == "period" else issues
     unit = choose_unit(in_scope, a.unit)

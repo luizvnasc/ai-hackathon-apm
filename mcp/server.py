@@ -82,6 +82,9 @@ GRACE_DAYS = {"type": "integer", "minimum": 0, "description": "days after the st
 ONE_PERIOD = {"type": "string", "description": "milestone title (GitLab) or cycle name (Plane)"}
 CHART_PERIOD = {"type": "string", "description": "milestone title (GitLab) or cycle name (Plane); without it, the "
                 "one running today"}
+REPORT_PERIOD = {"type": "string", "description": "the milestone title (GitLab) or cycle name (Plane) to report on, "
+                 "only when the user names a sprint; without it, the one running today. The history charts end at "
+                 "it: later periods are left out"}
 WHOLE_PROJECT ={"type": "boolean", "description": "the whole project instead of one milestone/cycle"}
 STALE_DAYS = {"type": "number", "minimum": 0}
 WORDS = {"type": "array", "items": {"type": "string"}, "description": "write: the labels or states (whole names or "
@@ -172,13 +175,13 @@ TOOLS = {
                     "confirm": {"type": "string", "description": "the confirm code of the dry run the user approved"}},
     },
     "kpi_report": {
-        "skill": "kpi-report", "key": "9a0497", "module": "kpis", "commands": ["projects", "report"],
+        "skill": "kpi-report", "key": "9a0497", "module": "kpis", "commands": REPORT_COMMANDS,
         "summary": ("KPI report of a GitLab or Plane project: velocity, commitment x delivered, scope stability, "
                     "delivery quality, sprint burndown and burnup, stale and blocked issues, with Mermaid charts, "
                     "in one .md file."),
-        "options": {"last": LAST, "stale_days": STALE_DAYS,
+        "options": {"period": REPORT_PERIOD, "last": LAST, "stale_days": STALE_DAYS,
                     "output": {"type": "string", "description": "relative .md path inside the project folder, only "
-                               "when the user names one; default reports/kpi-report-<project>-<today>.md"}},
+                               "when the user names one; default reports/kpi-report-<project>-<sprint>-<today>.md"}},
     },
     "populate_project": {
         "skill": "populate-project", "key": "9a261d", "module": "populate", "commands": None,
