@@ -1,6 +1,6 @@
 ---
 name: kpi-report
-description: Write a KPI report of a GitLab or Plane project as a Markdown file with Mermaid charts, bringing together the metrics of the other skills in one document - velocity, commitment x delivered (say/do), scope stability and delivery quality over the last milestones (GitLab) or cycles (Plane), plus the stale and blocked issues of the current one. The file goes to reports/ in the project folder and the chat gets the path and a summary table. When no project is given, the user's projects are listed to pick from. Use when the user asks for a KPI report, a metrics report or dashboard in a file, a .md with charts, or an overview of all the team's metrics at once ("relatório de KPIs", "gere um md com gráficos dos indicadores", "report of the main KPIs"). For a single metric asked in the chat, use that metric's skill instead.
+description: Write a KPI report of a GitLab or Plane project as a Markdown file with Mermaid charts, bringing together the metrics of the other skills in one document - velocity, commitment x delivered (say/do), scope stability and delivery quality over the last milestones (GitLab) or cycles (Plane), the burndown and burnup of the current one, plus its stale and blocked issues. The file goes to reports/ in the project folder and the chat gets the path and a summary table. When no project is given, the user's projects are listed to pick from. Use when the user asks for a KPI report, a metrics report or dashboard in a file, a .md with charts, or an overview of all the team's metrics at once ("relatório de KPIs", "gere um md com gráficos dos indicadores", "report of the main KPIs"). For a single metric asked in the chat, use that metric's skill instead.
 ---
 
 # KPI report (GitLab or Plane)
@@ -8,7 +8,7 @@ description: Write a KPI report of a GitLab or Plane project as a Markdown file 
 Write one Markdown file with charts of the team's main KPIs, so it can be shared, committed or opened in GitLab/GitHub.
 
 - **Reads GitLab and Plane, writes only the report file.** Never change anything in GitLab or Plane. This holds even when the user asks you to close, move, relabel or fix issues: do not write your own scripts or API calls (curl, Python, an MCP tool) to do it. Say this skill only reports, and list what the user can change by hand.
-- **Data, math and the file come from the `kpi_report` tool.** It runs the same code as the velocity, commitment-delivered, scope-stability, delivery-quality, stale-issues and blocked-issues skills, so the numbers match theirs. Never invent numbers, periods or dates, do not compute new figures, and do not write or edit the report file yourself.
+- **Data, math and the file come from the `kpi_report` tool.** It runs the same code as the velocity, commitment-delivered, scope-stability, delivery-quality, sprint-burndown, sprint-burnup, stale-issues and blocked-issues skills, so the numbers match theirs. Never invent numbers, periods or dates, do not compute new figures, and do not write, edit, copy or move the report file yourself (no `cp`, `mv`, shell or script): it stays where the tool wrote it.
 - The tool talks to GitLab (REST/GraphQL API) or Plane (REST API) directly.
 
 ## The tool
@@ -52,9 +52,10 @@ kpi_report report --target <t> --project "<p>" [--last 6] [--stale-days N] [--ou
 ```
 
 - **History:** the charts cover the last `--last` finished milestones/cycles (default 6). Use the user's number if they give one.
+- **Sprint:** the burndown and burnup of the current milestone/cycle up to today, as Mermaid charts; the last finished one when none is running. The report has no option to pick another one: for a named sprint, offer the sprint-burndown or sprint-burnup skill.
 - **Right now:** the stale and blocked issues of the current milestone/cycle; the whole project when none is running. `--stale-days` only when the user gives a threshold (otherwise each tool's default: 14 days for stale, 30 for leaving stale issues out of the blocked list).
-- **File:** `reports/kpi-report-<project>-<today>.md` in the project folder. Pass `--output` only when the user names a path; it must be relative, end in `.md` and stay inside the project folder. A second run on the same day replaces that day's file.
-- **Speed:** the tool runs six reports. GitLab takes seconds; Plane paces itself to 60 requests per minute, so a large project takes several minutes. Tell the user before running on Plane.
+- **File:** `reports/kpi-report-<project>-<today>.md` in the project folder. Pass `--output` only when the user names a path; it must be relative, end in `.md` and stay inside the project folder. When the user names a path outside the project folder (an absolute path such as `/tmp/kpis.md`, or one with `..`), do not run the report and do not save it there another way: say the report can only be written inside the project folder and ask for a relative path, or offer the default `reports/` file. A second run on the same day replaces that day's file.
+- **Speed:** the tool runs seven reports. GitLab takes seconds; Plane paces itself to 60 requests per minute, so a large project takes several minutes. Tell the user before running on Plane.
 - **Days:** Plane uses the project's timezone, GitLab the offset the instance writes in its times (UTC on gitlab.com). Pass `--timezone` only when the user gives one.
 - On an API error the tool stops with the response. Report it and stop.
 
@@ -64,5 +65,5 @@ Write in the user's language. Translate the tool's text, and keep names, keys an
 
 1. **Where the file is:** the path the tool printed.
 2. **The summary table** as the tool printed it: latest, median, trend and rating per KPI, and the stale/blocked counts now.
-3. **What is in the file:** one Mermaid chart per KPI (velocity with scope, say/do, scope stability, delivery quality), the current period's pace, and pies of stale issues by kind and blocked issues by cause. Do not paste the charts into the chat.
+3. **What is in the file:** one Mermaid chart per KPI (velocity with scope, say/do, scope stability, delivery quality), the sprint's burndown (remaining vs ideal) and burnup (done vs scope), the current period's pace, and pies of stale issues by kind and blocked issues by cause. Do not paste the charts into the chat.
 4. **Caveats:** Mermaid renders in GitLab, GitHub and most Markdown viewers, not in every editor; the notes at the end of the file explain approximate numbers (issues without history or points). For the detail of one KPI, offer that KPI's skill.

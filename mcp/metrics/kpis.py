@@ -3,9 +3,10 @@
     kpis.py projects --target gitlab|plane
     kpis.py report --target gitlab|plane --project <project> [--last 6] [--stale-days N] [--output reports/x.md]
 
-It runs the other tools (velocity, commitment, stability, quality, stale, blocked) with --format json and
+It runs the other tools (velocity, commitment, stability, quality, burn, stale, blocked) with --format json and
 draws what they return: it computes no metric of its own, so the numbers match the other skills.
 Per period: velocity, commitment x delivered, scope stability, delivery quality over the last finished periods.
+Sprint: the burndown and burnup of the current milestone/cycle (the last finished one when none is running).
 Right now: stale and blocked issues of the current milestone/cycle (the whole project when none is running).
 The file is written under the current folder (the project the agent runs in); stdout gets a short summary.
 """
@@ -17,9 +18,10 @@ import pathlib
 import re
 import sys
 
-from . import blocked, commitment, quality, stability, stale, velocity
+from . import blocked, burn, commitment, quality, stability, stale, velocity
 from .days import timezone_arg
 from .report import md_table
+from .settings import apply as apply_settings
 
 DEFAULT_LAST = 6
 REPORTS_FOLDER = "reports"
@@ -95,9 +97,27 @@ def collect(args):
                "quality": run_tool(quality, period_argv(args))}
     current_name = current_period_name(results)
     results["current_name"] = current_name
+    results["burn"] = run_burn(args, current_name or last_finished_name(results))
     results["stale"] = run_tool(stale, snapshot_argv(args, current_name))
     results["blocked"] = run_tool(blocked, snapshot_argv(args, current_name))
     return results
+
+
+def burn_argv(args, period_name):
+    return ["report", *common_argv(args), "--chart=down", f"--period={period_name}"]
+
+
+def run_burn(args, period_name):
+    """The day-by-day burn of one period (both charts come from the same days), or None without a period."""
+    if not period_name:
+        return None
+    return run_tool(burn, burn_argv(args, period_name))
+
+
+def last_finished_name(results):
+    """The latest finished milestone/cycle the velocity tool charted, or None."""
+    rows = results["velocity"]["rows"]
+    return rows[-1]["name"] if rows else None
 
 
 def current_period_name(results):
@@ -251,6 +271,40 @@ def blocked_lines(result):
     return out
 
 
+def burn_section(result):
+    """Burndown and burnup of one period as Mermaid charts, from the burn tool's days."""
+    if result is None:
+        return ["## Sprint burndown and burnup", "", "No milestone/cycle to chart yet.", ""]
+    period, unit = result["period"], result["unit"]
+    out = [f"## Sprint burndown and burnup: {period['name']}", "",
+           f"{period['start']} → {period['end']} ({period['status']}) · unit: {unit} · initial scope "
+           f"{number_text(result['initial'])} at the end of {result['cutoff']}", ""]
+    shown = [day for day in result["days"] if day["remaining"] is not None]
+    if not shown:
+        return out + ["It has not started: there is nothing to chart yet.", ""]
+    labels = [day["date"][5:] for day in shown]
+    y_axis = f'"{unit}"'
+    out += [burn_pace_line(result), "",
+            bar_chart(f"Burndown: remaining (bars) vs ideal (line), {unit}", labels,
+                      [chart_number(day["remaining"]) for day in shown], y_axis,
+                      [chart_number(day["ideal"]) for day in shown]), "",
+            bar_chart(f"Burnup: done (bars) vs scope (line), {unit}", labels,
+                      [chart_number(day["done"]) for day in shown], y_axis,
+                      [chart_number(day["scope"]) for day in shown]), ""]
+    if period["status"] == "current":
+        out += [f"The charts end today ({result['today']}); the {result['kind']} ends on {period['end']}.", ""]
+    return out
+
+
+def burn_pace_line(result):
+    summary = result["summary"]
+    when = "At the end" if summary["finished"] else f"On {summary['date']}"
+    change = summary["scope_change"]
+    return (f"**{when}:** {number_text(summary['done'])} of {number_text(summary['scope'])} done, "
+            f"{number_text(summary['remaining'])} remaining against an ideal of {number_text(summary['ideal'])}: "
+            f"**{summary['pace']}**; scope change since the start: {'+' if change >= 0 else ''}{number_text(change)}.")
+
+
 # ------------------------------------------------------------------ summary
 def summary_rows(results):
     """One row per KPI: latest, median, trend and rating, as the tools gave them."""
@@ -258,11 +312,22 @@ def summary_rows(results):
     rows.append(period_summary("Commitment x delivered (say/do)", results["commitment"]["summary"], "reliability"))
     rows.append(period_summary("Scope stability", results["stability"]["summary"], "rating"))
     rows.append(period_summary("Delivery quality", results["quality"]["summary"], "rating"))
+    rows.append(burn_summary(results["burn"]))
     stale_result = results["stale"]
     rows.append(["Stale issues (now)", f"{stale_result['stale_count']} of {stale_result['open']} open",
                  NO_VALUE, NO_VALUE, NO_VALUE])
     rows.append(["Blocked issues (now)", str(len(results["blocked"]["issues"])), NO_VALUE, NO_VALUE, NO_VALUE])
     return rows
+
+
+def burn_summary(result):
+    """The sprint's remaining work and pace against the ideal."""
+    if result is None or result["summary"] is None:
+        return ["Sprint burndown", NO_VALUE, NO_VALUE, NO_VALUE, NO_VALUE]
+    summary = result["summary"]
+    return [f"Sprint burndown ({result['period']['name']})",
+            f"{number_text(summary['remaining'])} of {number_text(summary['scope'])} remaining",
+            NO_VALUE, NO_VALUE, summary["pace"]]
 
 
 def velocity_summary(result):
@@ -288,8 +353,10 @@ SUMMARY_HEAD = ["KPI", "Latest", "Median", "Trend", "Rating"]
 def all_notes(results):
     """The tools' notes, each once, with the metric it came from."""
     seen, out = set(), []
-    for metric in ("velocity", "commitment", "stability", "quality"):
-        for note in results[metric]["notes"]:
+    for metric in ("velocity", "commitment", "stability", "quality", "burn"):
+        for note in (results[metric] or {}).get("notes", []):
+            if metric == "burn" and "still running" in note:
+                continue  # it points at the burn tool's table; the report says where its charts end
             if note not in seen:
                 seen.add(note)
                 out.append(f"- {metric}: {note}")
@@ -312,6 +379,7 @@ def render(results, project_title, today, last):
     out += percent_section("Delivery quality", results["quality"]["rows"], "quality",
                            [("Delivered", "delivered", number_text), ("Went to fix", "went_to_fix", number_text),
                             ("Quality", "quality", percent_text), ("Rating", "rating", word_text)])
+    out += burn_section(results["burn"])
     out += current_section(results)
     notes = all_notes(results)
     if notes:
@@ -328,12 +396,12 @@ def render_summary(path, results, project_title):
 
 
 # ------------------------------------------------------------------ the file
-def slug(text):
+def file_name_part(text):
     return re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-") or "project"
 
 
 def default_path(project, today, folder):
-    return folder / REPORTS_FOLDER / f"kpi-report-{slug(project)}-{today}.md"
+    return folder / REPORTS_FOLDER / f"kpi-report-{file_name_part(project)}-{today}.md"
 
 
 def checked_output(requested, folder):
@@ -379,7 +447,7 @@ def parse_args(argv):
     parser.add_argument("--target", required=True, choices=["gitlab", "plane"])
     parser.add_argument("--project")
     parser.add_argument("--workspace")
-    parser.add_argument("--last", type=positive, default=DEFAULT_LAST, help="finished periods per chart (default 6)")
+    parser.add_argument("--last", type=positive, help="finished periods per chart (default: metrics.yml, then 6)")
     parser.add_argument("--stale-days", type=float, help="idle days after which an issue is stale (tools' default)")
     parser.add_argument("--output", help="relative .md path (default reports/kpi-report-<project>-<today>.md)")
     parser.add_argument("--timezone", type=timezone_arg, help="IANA name or +HH:MM: where a day begins and ends")
@@ -403,6 +471,7 @@ def list_projects(args):
 
 def main(argv=None):
     args = parse_args(argv)
+    apply_settings(args, last=DEFAULT_LAST)  # the project, workspace and periods of metrics.yml when not given
     if args.command == "projects":
         return list_projects(args)
     if not args.project:

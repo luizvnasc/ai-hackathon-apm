@@ -58,7 +58,8 @@ FILE_RULES = {
     "kpi_report": ("How to report this: answer in the user's language. Give the file's path and quote the summary as "
                    "printed; do not compute new numbers and do not paste the charts. This tool only reads GitLab and "
                    "Plane and writes that one file: never change issues yourself and do not offer another way to "
-                   "change them. The kpi-report skill has the details."),
+                   "change them. Never copy or move the file: it stays inside the project folder. The kpi-report "
+                   "skill has the details."),
 }
 
 ASK_USER = "ASK THE USER:"  # a tool that needs an answer only the user has (the Plane workspace, a GitLab group)
@@ -173,7 +174,8 @@ TOOLS = {
     "kpi_report": {
         "skill": "kpi-report", "key": "9a0497", "module": "kpis", "commands": ["projects", "report"],
         "summary": ("KPI report of a GitLab or Plane project: velocity, commitment x delivered, scope stability, "
-                    "delivery quality, stale and blocked issues, with Mermaid charts, in one .md file."),
+                    "delivery quality, sprint burndown and burnup, stale and blocked issues, with Mermaid charts, "
+                    "in one .md file."),
         "options": {"last": LAST, "stale_days": STALE_DAYS,
                     "output": {"type": "string", "description": "relative .md path inside the project folder, only "
                                "when the user names one; default reports/kpi-report-<project>-<today>.md"}},
