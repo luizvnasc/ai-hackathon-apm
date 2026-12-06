@@ -1,13 +1,17 @@
 """KPI report: one Markdown file with Mermaid charts of the main metrics of a GitLab or Plane project.
 
     kpis.py projects --target gitlab|plane
-    kpis.py report --target gitlab|plane --project <project> [--last 6] [--stale-days N] [--output reports/x.md]
+    kpis.py periods --target gitlab|plane --project <project>
+    kpis.py report --target gitlab|plane --project <project> [--period NAME] [--last 6] [--stale-days N]
+                   [--output reports/x.md]
 
 It runs the other tools (velocity, commitment, stability, quality, burn, stale, blocked) with --format json and
 draws what they return: it computes no metric of its own, so the numbers match the other skills.
 Per period: velocity, commitment x delivered, scope stability, delivery quality over the last finished periods.
 Sprint: the burndown and burnup of the current milestone/cycle (the last finished one when none is running).
 Right now: stale and blocked issues of the current milestone/cycle (the whole project when none is running).
+--period NAME reports on that sprint instead: its burndown, burnup, stale and blocked issues, and history charts
+that end at it, so it is only compared with the sprints before it.
 The file is written under the current folder (the project the agent runs in); stdout gets a short summary.
 """
 import argparse
@@ -77,8 +81,11 @@ def passed_through(args):
     return argv
 
 
-def period_argv(args):
-    return ["report", *common_argv(args), f"--last={args.last}"]
+def period_argv(args, history):
+    """The period tools' options: the history periods by name, or the last finished ones (+ the current one)."""
+    if history is None:
+        return ["report", *common_argv(args), f"--last={args.last}"]
+    return ["report", *common_argv(args)] + [f"--period={name}" for name in history]
 
 
 def snapshot_argv(args, current_name):
@@ -91,16 +98,44 @@ def snapshot_argv(args, current_name):
 
 def collect(args):
     """Every tool's result for the project, keyed by metric."""
-    results = {"velocity": run_tool(velocity, period_argv(args)),
-               "commitment": run_tool(commitment, period_argv(args)),
-               "stability": run_tool(stability, period_argv(args)),
-               "quality": run_tool(quality, period_argv(args))}
+    focus, history = chosen_sprint(args) if args.period else (None, None)
+    results = {"velocity": run_tool(velocity, period_argv(args, history)),
+               "commitment": run_tool(commitment, period_argv(args, history)),
+               "stability": run_tool(stability, period_argv(args, history)),
+               "quality": run_tool(quality, period_argv(args, history))}
     current_name = current_period_name(results)
+    sprint_name = focus["name"] if focus else current_name
     results["current_name"] = current_name
-    results["burn"] = run_burn(args, current_name or last_finished_name(results))
-    results["stale"] = run_tool(stale, snapshot_argv(args, current_name))
-    results["blocked"] = run_tool(blocked, snapshot_argv(args, current_name))
+    results["sprint_name"] = sprint_name
+    results["history_ends"] = focus["name"] if history else None
+    results["burn"] = run_burn(args, sprint_name or last_finished_name(results))
+    results["stale"] = run_tool(stale, snapshot_argv(args, sprint_name))
+    results["blocked"] = run_tool(blocked, snapshot_argv(args, sprint_name))
     return results
+
+
+def chosen_sprint(args):
+    """(the --period milestone/cycle, the names of the finished periods to chart or None for the default ones).
+    A finished sprint is compared only with the ones before it: later periods are left out."""
+    periods = run_tool(velocity, ["periods", *common_argv(args)])["periods"]
+    wanted = args.period.strip().lower()
+    found = [period for period in periods if period["name"].strip().lower() == wanted]
+    if not found:
+        names = ", ".join(period["name"] for period in periods) or "none with dates"
+        raise ToolStop(f"not found (or without start and end dates): {args.period}. Available: {names}")
+    focus = found[0]
+    if focus["status"] == "upcoming":
+        raise ToolStop(f"{focus['name']} has not started yet: there is nothing to report on.")
+    if focus["status"] == "current":
+        return focus, None  # the default charts already end at the running sprint
+    return focus, history_names(periods, focus, args.last)
+
+
+def history_names(periods, focus, last):
+    """The last `last` finished periods up to the focus one (included), oldest first."""
+    earlier = [period for period in periods
+               if period["status"] == "finished" and period["start"] <= focus["start"]]
+    return [period["name"] for period in earlier][-last:]
 
 
 def burn_argv(args, period_name):
@@ -229,13 +264,17 @@ def word_text(value):
 
 
 def current_section(results):
-    name = results["current_name"]
-    title = f"Right now: {name}" if name else "Right now: whole project (no milestone/cycle is running)"
-    out = [f"## {title}", ""]
-    out += pace_lines(results["velocity"].get("current"))
+    out = [f"## Right now: {snapshot_scope(results)}", ""]
+    if results["sprint_name"] == results["current_name"]:
+        out += pace_lines(results["velocity"].get("current"))  # the pace is only for the running sprint
     out += stale_lines(results["stale"])
     out += blocked_lines(results["blocked"])
     return out
+
+
+def snapshot_scope(results):
+    """What the stale and blocked issues cover."""
+    return results["sprint_name"] or "whole project (no milestone/cycle is running)"
 
 
 def pace_lines(current):
@@ -366,8 +405,11 @@ def all_notes(results):
 # ------------------------------------------------------------------ the document
 def render(results, project_title, today, last):
     kind = results["velocity"]["kind"]
+    history = f"up to {last} finished {kind}s per chart"
+    if results["history_ends"]:
+        history += f", ending at {results['history_ends']} (later ones are left out)"
     out = [f"# KPI report — {project_title}", "",
-           f"Generated {today} · up to {last} finished {kind}s per chart · days in {results['velocity']['timezone']}", "",
+           f"Generated {today} · {history} · days in {results['velocity']['timezone']}", "",
            "## Summary", "", md_table(SUMMARY_HEAD, summary_rows(results)), ""]
     out += velocity_section(results["velocity"])
     out += percent_section("Commitment x delivered", results["commitment"]["rows"], "say_do",
@@ -392,7 +434,14 @@ def render_summary(path, results, project_title):
     """What the agent gets back: where the file is and the summary table, not the charts."""
     return "\n".join([f"Wrote the KPI report of {project_title} to `{path}`.", "",
                       md_table(SUMMARY_HEAD, summary_rows(results)), "",
-                      f"Right now: {results['current_name'] or 'whole project (no milestone/cycle is running)'}."])
+                      *history_line(results),
+                      f"Right now: {snapshot_scope(results)}."])
+
+
+def history_line(results):
+    if not results["history_ends"]:
+        return []
+    return [f"The charts end at {results['history_ends']}: it is compared only with the periods before it.", ""]
 
 
 # ------------------------------------------------------------------ the file
@@ -400,8 +449,11 @@ def file_name_part(text):
     return re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-") or "project"
 
 
-def default_path(project, today, folder):
-    return folder / REPORTS_FOLDER / f"kpi-report-{file_name_part(project)}-{today}.md"
+def default_path(project, today, folder, sprint=None):
+    """reports/kpi-report-<project>-<sprint>-<today>.md: each sprint's report gets its own file, so a report on
+    another milestone/cycle never replaces it (no sprint part when the project has none)."""
+    parts = [file_name_part(project)] + ([file_name_part(sprint)] if sprint else []) + [today]
+    return folder / REPORTS_FOLDER / f"kpi-report-{'-'.join(parts)}.md"
 
 
 def checked_output(requested, folder):
@@ -426,6 +478,13 @@ def is_inside(path, folder):
     return True
 
 
+def report_sprint(results):
+    """The milestone/cycle the report is about: the named or running one, else the one its burn charts show."""
+    if results["sprint_name"]:
+        return results["sprint_name"]
+    return results["burn"]["period"]["name"] if results["burn"] else None
+
+
 def write_report(path, text):
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -443,13 +502,15 @@ def positive(value):
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["projects", "report"])
+    parser.add_argument("command", choices=["projects", "periods", "report"])
     parser.add_argument("--target", required=True, choices=["gitlab", "plane"])
     parser.add_argument("--project")
     parser.add_argument("--workspace")
+    parser.add_argument("--period", help="the sprint to report on (default: the running one); the history charts "
+                        "end at it")
     parser.add_argument("--last", type=positive, help="finished periods per chart (default: metrics.yml, then 6)")
     parser.add_argument("--stale-days", type=float, help="idle days after which an issue is stale (tools' default)")
-    parser.add_argument("--output", help="relative .md path (default reports/kpi-report-<project>-<today>.md)")
+    parser.add_argument("--output", help="relative .md path (default reports/kpi-report-<project>-<sprint>-<today>.md)")
     parser.add_argument("--timezone", type=timezone_arg, help="IANA name or +HH:MM: where a day begins and ends")
     parser.add_argument("--today", help="YYYY-MM-DD (default: today)")
     parser.add_argument("--format", choices=["md", "json"], default="md", help="the summary's format")
@@ -459,11 +520,14 @@ def parse_args(argv):
     return parser.parse_args(argv)
 
 
-def list_projects(args):
-    """The user's projects, as the velocity tool lists them."""
-    argv = ["projects", f"--target={args.target}", *passed_through(args)]
-    if args.workspace:
-        argv.append(f"--workspace={args.workspace}")
+def list_with_velocity(args, command):
+    """The user's projects or the project's milestones/cycles, as the velocity tool lists them."""
+    argv = [command, f"--target={args.target}", *passed_through(args)]
+    if command == "periods":
+        argv.append(f"--project={args.project}")
+    for name in ("workspace", "timezone", "today"):
+        if getattr(args, name):
+            argv.append(f"--{name}={getattr(args, name)}")
     if args.format == "json":
         argv.append("--format=json")
     velocity.main(argv)
@@ -473,9 +537,11 @@ def main(argv=None):
     args = parse_args(argv)
     apply_settings(args, last=DEFAULT_LAST)  # the project, workspace and periods of metrics.yml when not given
     if args.command == "projects":
-        return list_projects(args)
+        return list_with_velocity(args, "projects")
     if not args.project:
-        sys.exit("report needs --project (run `projects` to list yours)")
+        sys.exit(f"{args.command} needs --project (run `projects` to list yours)")
+    if args.command == "periods":
+        return list_with_velocity(args, "periods")
     folder = pathlib.Path.cwd()
     requested = checked_output(args.output, folder)  # before any API call
     try:
@@ -484,10 +550,10 @@ def main(argv=None):
         sys.exit(str(stop))
     today = results["velocity"]["today"]
     project_title = results["velocity"]["project"]
-    path = requested or default_path(args.project, today, folder)
+    path = requested or default_path(args.project, today, folder, report_sprint(results))
     write_report(path, render(results, project_title, today, args.last))
     shown = path.relative_to(folder)
     if args.format == "json":
         return print(json.dumps({"path": str(shown), "summary": summary_rows(results),
-                                 "current": results["current_name"]}, indent=2))
+                                 "current": results["current_name"], "sprint": results["sprint_name"]}, indent=2))
     print(render_summary(shown, results, project_title))
