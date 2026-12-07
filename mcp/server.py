@@ -53,6 +53,15 @@ WRITE_RULES = {
                       "the populate-project skill. The setup-metrics skill has the details."),
 }
 
+# For the tool that writes one report file in the project folder, and never writes to GitLab or Plane
+FILE_RULES = {
+    "kpi_report": ("How to report this: answer in the user's language. Give the file's path and quote the summary as "
+                   "printed; do not compute new numbers and do not paste the charts. This tool only reads GitLab and "
+                   "Plane and writes that one file: never change issues yourself and do not offer another way to "
+                   "change them. Never copy or move the file: it stays inside the project folder. The kpi-report "
+                   "skill has the details."),
+}
+
 ASK_USER = "ASK THE USER:"  # a tool that needs an answer only the user has (the Plane workspace, a GitLab group)
 REPORT_COMMANDS = ["projects", "periods", "report"]
 COMMON = {
@@ -73,6 +82,9 @@ GRACE_DAYS = {"type": "integer", "minimum": 0, "description": "days after the st
 ONE_PERIOD = {"type": "string", "description": "milestone title (GitLab) or cycle name (Plane)"}
 CHART_PERIOD = {"type": "string", "description": "milestone title (GitLab) or cycle name (Plane); without it, the "
                 "one running today"}
+REPORT_PERIOD = {"type": "string", "description": "the milestone title (GitLab) or cycle name (Plane) to report on, "
+                 "only when the user names a sprint; without it, the one running today. The history charts end at "
+                 "it: later periods are left out"}
 WHOLE_PROJECT ={"type": "boolean", "description": "the whole project instead of one milestone/cycle"}
 STALE_DAYS = {"type": "number", "minimum": 0}
 WORDS = {"type": "array", "items": {"type": "string"}, "description": "write: the labels or states (whole names or "
@@ -162,6 +174,15 @@ TOOLS = {
                     "yes": {"type": "boolean", "description": "write the file; only after the user confirmed it"},
                     "confirm": {"type": "string", "description": "the confirm code of the dry run the user approved"}},
     },
+    "kpi_report": {
+        "skill": "kpi-report", "key": "9a0497", "module": "kpis", "commands": REPORT_COMMANDS,
+        "summary": ("KPI report of a GitLab or Plane project: velocity, commitment x delivered, scope stability, "
+                    "delivery quality, sprint burndown and burnup, stale and blocked issues, with Mermaid charts, "
+                    "in one .md file."),
+        "options": {"period": REPORT_PERIOD, "last": LAST, "stale_days": STALE_DAYS,
+                    "output": {"type": "string", "description": "relative .md path inside the project folder, only "
+                               "when the user names one; default reports/kpi-report-<project>-<sprint>-<today>.md"}},
+    },
     "populate_project": {
         "skill": "populate-project", "key": "9a261d", "module": "populate", "commands": None,
         "summary": ("Populate a GitLab or Plane project with a label set and a Kanban board. It writes unless "
@@ -177,7 +198,11 @@ TOOLS = {
 
 def tool_schema(name):
     tool = TOOLS[name]
-    reads_only = "" if name in WRITE_RULES else " Read-only."
+    reads_only = " Read-only."
+    if name in WRITE_RULES:
+        reads_only = ""
+    if name in FILE_RULES:
+        reads_only = " Reads GitLab/Plane only; writes one .md file in the project folder."
     description = (f"{tool['summary']}{reads_only} Load the {tool['skill']} skill first: it says which command and "
                    "options to use and how to report the result.")
     properties = {"skill_read": {"type": "string", "description": f"the value given in the {tool['skill']} skill"}}
@@ -290,7 +315,7 @@ def rules_for(name, failed, text=""):
         return ASK_RULES.format(skill=TOOLS[name]["skill"])
     if failed:
         return ERROR_RULES.format(skill=TOOLS[name]["skill"])
-    return WRITE_RULES.get(name) or REPORT_RULES.format(skill=TOOLS[name]["skill"])
+    return WRITE_RULES.get(name) or FILE_RULES.get(name) or REPORT_RULES.format(skill=TOOLS[name]["skill"])
 
 
 def result(message, value):
